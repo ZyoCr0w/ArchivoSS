@@ -9,7 +9,7 @@ const { execFile } = require("node:child_process");
 const PORT = Number(process.env.ESCANER_PORT) || 3001;
 const JPEG = "{B96B3CAE-0728-11D3-9D7B-0000F81EF32E}";
 // Solo estos orígenes pueden pedir escaneos (agrega tu dominio propio si usas uno)
-const ORIGENES = [/^https:\/\/([a-z0-9-]+\.)?archivoss\.pages\.dev$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
+const ORIGENES = [/^https:\/\/([a-z0-9-]+\.)?archivoss\.pages\.dev$/, /^https:\/\/archivoss\.[a-z0-9-]+\.workers\.dev$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
   ...(process.env.ESCANER_ORIGEN ? [new RegExp("^" + process.env.ESCANER_ORIGEN.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$")] : [])];
 let ocupado = false;
 

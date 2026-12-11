@@ -1,0 +1,15 @@
+{
+  // Worker con archivos estáticos. D1 y R2 se enlazan por nombre ("archivoss");
+  // si no existen, wrangler deploy los crea solo.
+  "name": "archivoss",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [{ "binding": "DB", "database_name": "archivoss" }],
+  "r2_buckets": [{ "binding": "ARCHIVOS", "bucket_name": "archivoss" }],
+  "observability": { "enabled": true }
+}

@@ -10,31 +10,24 @@ organizados por **carrera → generación → alumno**.
 
 | Parte | Dónde | Nombre |
 |---|---|---|
-| Interfaz (`public/`) | Cloudflare Pages | `archivoss` |
-| API (`functions/api/`) | Pages Functions (worker) | `archivoss` |
-| Datos (alumnos, carreras, índice de documentos) | Cloudflare D1 | `archivoss` → binding `DB` |
+| Interfaz (`public/`) | Cloudflare Worker con archivos estáticos | `archivoss` |
+| API (`src/api.js`, entrada `src/worker.js`) | Mismo Worker, rutas `/api/*` | `archivoss` |
+| Datos (alumnos, carreras, usuarios, índice de documentos) | Cloudflare D1 | `archivoss` → binding `DB` |
 | Archivos PDF/imágenes | Cloudflare R2 | `archivoss` → binding `ARCHIVOS` |
 | Escáner | Agente local en la PC del escáner (`escaner-local/`) | `http://localhost:3001` |
 
-> Los documentos van en R2 porque D1 no admite archivos grandes (filas de ~2 MB máx). D1 guarda solo los datos e índices.
-> Las tablas se crean solas en el primer uso (no hace falta correr `schema.sql`).
+La configuración vive en `wrangler.jsonc`. D1 y R2 se enlazan por nombre: si ya existen se usan, si no, `wrangler deploy` los crea.
+Las tablas se crean solas en el primer uso. Los documentos van en R2 porque D1 no admite archivos grandes.
 
 ## Puesta en marcha en Cloudflare (una sola vez)
 
-1. **D1:** Storage & Databases → D1 → *Create* → nombre `archivoss`.
-2. **R2:** R2 Object Storage → *Create bucket* → nombre `archivoss`.
-3. **Pages:** Workers & Pages → *Create* → Pages → *Connect to Git* → repo `ArchivoSS`.
-   - Project name: `archivoss`
-   - Framework preset: *None* · Build command: *(vacío)* · Build output directory: `public`
-4. En el proyecto → **Settings → Bindings**:
-   - D1 database: variable `DB` → `archivoss`
-   - R2 bucket: variable `ARCHIVOS` → `archivoss`
-5. **Settings → Variables and Secrets**: agrega `SESSION_SECRET` (tipo *Secret*, cadena larga aleatoria).
-6. **Deployments → Retry deployment** para que tome bindings y secretos.
-7. **Crea de inmediato la cuenta maestra:** entra a la página → *Crear cuenta* con `bd.rios23@info.uas.edu.mx`.
-   Ese correo recibe automáticamente el rol de Administrador maestro.
+1. Workers & Pages → **Create** → **Import a repository** → GitHub `ZyoCr0w/ArchivoSS`.
+2. Project name `archivoss` · Build command vacío · Deploy command `npx wrangler deploy` → **Deploy**.
+3. En el Worker → **Settings → Variables and Secrets → Add** → tipo *Secret*, nombre `SESSION_SECRET`, valor: cadena larga aleatoria.
+4. Abre la URL `https://archivoss.<tu-subdominio>.workers.dev` y **crea de inmediato** la cuenta con `bd.rios23@info.uas.edu.mx`
+   (ese correo recibe automáticamente el rol de Administrador maestro).
 
-Queda en `https://archivoss.pages.dev`. Cada `git push` a `main` vuelve a desplegar solo.
+Cada `git push` a `main` vuelve a desplegar solo.
 
 ## Usuarios y roles
 
@@ -61,12 +54,12 @@ En la PC que tiene el escáner conectado:
 3. Abre la página: en **Capturar** aparece "Escáner listo".
 
 Usa el servicio WIA de Windows (HP, Epson, Canon, Brother, etc.). Solo acepta peticiones de
-`*.archivoss.pages.dev` y `localhost`; para un dominio propio define la variable `ESCANER_ORIGEN=https://tu-dominio`.
+`archivoss.*.workers.dev`, `*.archivoss.pages.dev` y `localhost`; para un dominio propio define la variable `ESCANER_ORIGEN=https://tu-dominio`.
 La primera vez Chrome/Edge pueden pedir permiso de "dispositivos de la red local": acéptalo.
 
 ## Desarrollo local (opcional)
 
 ```bash
 cp .dev.vars.ejemplo .dev.vars
-npx wrangler pages dev public --d1 DB=archivoss --r2 ARCHIVOS=archivoss
+npx wrangler dev
 ```

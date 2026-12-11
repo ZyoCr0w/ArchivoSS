@@ -1,5 +1,5 @@
-// API de ArchivoSS en Cloudflare Pages Functions.
-// Bindings requeridos: DB (D1 "archivoss") y ARCHIVOS (R2 "archivoss").
+// API de ArchivoSS (Cloudflare Worker "archivoss").
+// Bindings (definidos en wrangler.jsonc): DB (D1 "archivoss") y ARCHIVOS (R2 "archivoss").
 // Secreto requerido: SESSION_SECRET.
 // Roles: invitado (pendiente, sin acceso) < capturador (captura y consulta) < admin (+ usuarios) < maestro (todo).
 
@@ -131,8 +131,8 @@ async function borrarPrefijo(bucket, prefijo) {
 
 async function manejar(request, env) {
   const url = new URL(request.url), p = url.pathname, m = request.method, db = env.DB;
-  if (!db || !env.ARCHIVOS) throw new HttpError(500, "Faltan los bindings DB (D1) y ARCHIVOS (R2) en Cloudflare Pages");
-  if (!env.SESSION_SECRET) throw new HttpError(500, "Falta el secreto SESSION_SECRET en Cloudflare Pages");
+  if (!db || !env.ARCHIVOS) throw new HttpError(500, "Faltan los bindings DB (D1) y ARCHIVOS (R2) en wrangler.jsonc");
+  if (!env.SESSION_SECRET) throw new HttpError(500, "Falta el secreto SESSION_SECRET en el Worker (Settings > Variables and Secrets)");
   await asegurarEsquema(db);
 
   if (p === "/api/registro" && m === "POST") {
