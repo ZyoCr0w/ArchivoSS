@@ -1,0 +1,14 @@
+# Solo si prefieres configurar por archivo en vez del panel de Cloudflare:
+# renombra a wrangler.toml y pega el ID de tu base D1.
+name = "archivoss"
+pages_build_output_dir = "public"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "archivoss"
+database_id = "PEGA_AQUI_EL_ID_DE_D1"
+
+[[r2_buckets]]
+binding = "ARCHIVOS"
+bucket_name = "archivoss"

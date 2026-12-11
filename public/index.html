@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Archivo de Servicio Social · UAS</title>
+<link rel="icon" href="img/uas.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Pantalla de carga -->
+<div id="loader"><img src="img/uas.png" alt=""><div class="barra"><span></span></div></div>
+
+<!-- Login -->
+<section id="login" class="oculto">
+  <div class="fondo-anim"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <form id="formLogin" class="login-card">
+    <div class="login-logos"><img src="img/uas.png" alt="UAS"><img src="img/fic.png" alt="FIC"><img src="img/ss.png" alt="Servicio Social"></div>
+    <h1>Archivo de Servicio Social</h1>
+    <p class="sub">Universidad Autónoma de Sinaloa · Facultad de Informática Culiacán</p>
+    <label class="campo"><input name="usuario" required autocomplete="username" placeholder=" "><span>Usuario</span></label>
+    <label class="campo"><input name="password" type="password" required autocomplete="current-password" placeholder=" "><span>Contraseña</span></label>
+    <button class="btn btn-oro grande" type="submit">Entrar</button>
+    <p class="error-login" id="errLogin"></p>
+    <div class="login-pie">Desarrollado en <img src="img/lidatfic.png" alt="LIDATFIC"></div>
+  </form>
+</section>
+
+<!-- App -->
+<div id="app" class="oculto">
+  <header class="top">
+    <div class="marca">
+      <img src="img/uas.png" class="escudo" alt="UAS">
+      <div>
+        <strong>Universidad Autónoma de Sinaloa</strong>
+        <span>Archivo de constancias de Servicio Social</span>
+      </div>
+    </div>
+    <div class="top-der">
+      <img src="img/fic.png" alt="FIC" title="Facultad de Informática Culiacán">
+      <img src="img/ss.png" alt="SS" title="Dirección General de Servicio Social">
+      <button class="btn btn-ghost" id="btnSalir" title="Cerrar sesión">Salir ⎋</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab activo" data-tab="capturar"><span class="ico">＋</span>Capturar</button>
+    <button class="tab" data-tab="buscar"><span class="ico">⌕</span>Buscar y consultar</button>
+    <span class="indicador"></span>
+  </nav>
+
+  <main>
+    <!-- CAPTURAR -->
+    <section id="capturar" class="seccion visible">
+      <div class="encabezado">
+        <h2>Capturar expediente</h2>
+        <p>Registra al alumno y sube o escanea sus constancias. Se archivan por <b>carrera → generación → alumno</b>.</p>
+      </div>
+      <div class="grid-captura">
+        <form id="formAlumno" class="card aparecer">
+          <h3><span class="num">1</span> Datos del alumno</h3>
+          <label class="campo"><input name="nombre" required placeholder=" "><span>Nombre completo *</span></label>
+          <label class="campo"><input name="cuenta" placeholder=" " inputmode="numeric"><span>Número de cuenta</span></label>
+          <div class="fila">
+            <label class="campo sel"><select name="carrera_id" id="selCarrera" required></select><span>Carrera *</span></label>
+            <button type="button" class="btn btn-icono" id="btnNuevaCarrera" title="Agregar carrera">＋</button>
+          </div>
+          <div class="fila2">
+            <label class="campo"><input name="generacion" required placeholder=" " pattern="\d{4}\s*-\s*\d{4}" title="Formato: 2021-2025"><span>Generación * (2021-2025)</span></label>
+            <label class="campo sel"><select name="estatus"><option>En proceso</option><option>Liberado</option><option>Baja</option></select><span>Estatus</span></label>
+          </div>
+          <label class="campo"><input name="dependencia" placeholder=" "><span>Dependencia / lugar de servicio</span></label>
+        </form>
+
+        <div class="card aparecer d2">
+          <h3><span class="num">2</span> Documentos</h3>
+          <label class="campo sel"><select id="tipoDoc"></select><span>Tipo de documento a agregar</span></label>
+          <div class="escaner" id="escBar">
+            <span class="punto"></span><span class="esc-txt">Buscando escáner…</span>
+            <div class="esc-opc">
+              <select id="escDev" title="Escáner"></select>
+              <select id="escDpi" title="Resolución"><option value="150">150 dpi</option><option value="200" selected>200 dpi</option><option value="300">300 dpi</option><option value="600">600 dpi</option></select>
+              <select id="escColor" title="Color"><option value="1">Color</option><option value="2" selected>Grises</option><option value="4">B/N</option></select>
+              <button type="button" class="btn btn-azul chico" id="btnEscanear">🖨 Escanear hoja</button>
+            </div>
+          </div>
+          <div id="drop" class="drop">
+            <div class="drop-ico">⇪</div>
+            <p><b>Arrastra aquí</b> tus PDF o imágenes escaneadas</p>
+            <div class="drop-btns">
+              <label class="btn btn-azul"><input type="file" id="inFile" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.tif,.tiff,.doc,.docx" hidden>📁 Elegir archivos</label>
+              <label class="btn btn-oro"><input type="file" id="inCam" accept="image/*" capture="environment" hidden>📷 Escanear con cámara</label>
+            </div>
+            <small>PDF, JPG, PNG, TIFF, Word · máx 25 MB c/u</small>
+          </div>
+          <ul id="cola" class="cola"></ul>
+        </div>
+      </div>
+      <div class="acciones">
+        <button class="btn btn-ghost-osc" id="btnLimpiar" type="button">Limpiar</button>
+        <button class="btn btn-oro grande" id="btnGuardar" type="button">Guardar expediente</button>
+      </div>
+    </section>
+
+    <!-- BUSCAR -->
+    <section id="buscar" class="seccion">
+      <div class="stats">
+        <div class="stat aparecer"><b data-stat="alumnos">0</b><span>Alumnos</span></div>
+        <div class="stat aparecer d1"><b data-stat="documentos">0</b><span>Documentos</span></div>
+        <div class="stat aparecer d2"><b data-stat="liberados">0</b><span>Liberados</span></div>
+        <div class="stat aparecer d3"><b data-stat="carreras">0</b><span>Carreras</span></div>
+      </div>
+
+      <div class="filtros card">
+        <div class="buscador"><span>⌕</span><input id="fTexto" placeholder="Buscar por nombre o número de cuenta…"></div>
+        <select id="fCarrera"><option value="">Todas las carreras</option></select>
+        <select id="fGen"><option value="">Todas las generaciones</option></select>
+        <select id="fEstatus"><option value="">Cualquier estatus</option><option>En proceso</option><option>Liberado</option><option>Baja</option></select>
+        <div class="vista"><button data-vista="tarjetas" class="on" title="Tarjetas">▦</button><button data-vista="lista" title="Lista">☰</button></div>
+      </div>
+      <div class="resumen" id="resumen"></div>
+      <div id="resultados" class="resultados tarjetas"></div>
+    </section>
+  </main>
+
+  <footer class="pie">
+    <div><img src="img/uas.png" alt=""><img src="img/fic.png" alt=""><img src="img/ss.png" alt=""></div>
+    <p>Sistema desarrollado en el <b>Laboratorio de Innovación, Desarrollo Académico y Tecnológico</b> de la Facultad de Informática Culiacán</p>
+    <img class="lidatfic" src="img/lidatfic.png" alt="LIDATFIC">
+  </footer>
+</div>
+
+<!-- Panel de expediente -->
+<div id="velo" class="velo"></div>
+<aside id="panel" class="panel" aria-hidden="true">
+  <button class="cerrar" id="cerrarPanel">✕</button>
+  <div id="panelCont"></div>
+</aside>
+
+<!-- Visor -->
+<div id="visor" class="visor">
+  <div class="visor-caja">
+    <div class="visor-top"><span id="visorTitulo"></span><div><a id="visorDescargar" class="btn btn-oro chico">Descargar</a><button class="btn btn-ghost chico" id="cerrarVisor">Cerrar ✕</button></div></div>
+    <div id="visorCont" class="visor-cont"></div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+<script src="app.js"></script>
+</body>
+</html>
