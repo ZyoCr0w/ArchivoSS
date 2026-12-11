@@ -7,7 +7,9 @@ const iniciales = (n) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p
 const peso = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB");
 const ext = (n) => (n.split(".").pop() || "").toUpperCase().slice(0, 4);
 const opcionesTipo = (sel) => TIPOS.map((t) => `<option ${t === sel ? "selected" : ""}>${esc(t)}</option>`).join("");
-let carreras = [], cola = [], vista = "tarjetas";
+let carreras = [], cola = [], vista = "tarjetas", yo = null, token2fa = null, tPend = null;
+const ROLES = { invitado: "Invitado", capturador: "Capturador y Observador", admin: "Administrador", maestro: "Administrador maestro" };
+const RANGO = { invitado: 0, capturador: 1, admin: 2, maestro: 3 };
 
 // ---------- utilidades ----------
 async function api(url, opt = {}) {
@@ -15,7 +17,7 @@ async function api(url, opt = {}) {
   try { r = await fetch(url, { credentials: "same-origin", ...opt }); }
   catch { throw new Error("No hay conexión con el servidor"); }
   const data = await r.json().catch(() => ({}));
-  if (r.status === 401 && !url.endsWith("/login")) { mostrarLogin(); throw new Error(data.error || "Sesión expirada"); }
+  if (r.status === 401 && !/\/login|\/2fa/.test(url)) { mostrarLogin(); throw new Error(data.error || "Sesión expirada"); }
   if (!r.ok) throw new Error(data.error || `Error ${r.status}`);
   return data;
 }
@@ -63,28 +65,97 @@ document.addEventListener("pointerdown", (e) => {
   o.addEventListener("animationend", () => o.remove());
 });
 
-// ---------- sesión ----------
-function mostrarLogin() { $("#app").classList.add("oculto"); $("#login").classList.remove("oculto"); }
+// ---------- sesión, registro y verificación en 2 pasos ----------
+function vistaLogin(id) {
+  $$(".vista-login").forEach((v) => v.classList.toggle("on", v.id === id));
+  $("#switchLogin").classList.toggle("oculto-sw", id === "form2fa");
+  $("#errLogin").textContent = "";
+  if (id === "form2fa") { $$("#otp input").forEach((i) => (i.value = "", i.classList.remove("lleno"))); setTimeout(() => $("#otp input").focus(), 100); }
+  else $(`#${id} input`)?.focus();
+}
+function mostrarLogin() {
+  clearInterval(tPend); yo = null;
+  $("#app").classList.add("oculto"); $("#login").classList.remove("oculto");
+  $("#loginCard").classList.remove("oculto"); $("#pendiente").classList.add("oculto");
+  vistaLogin($("#switchLogin").classList.contains("reg") ? "formRegistro" : "formLogin");
+}
+function errorLogin(msg) {
+  const c = $("#loginCard");
+  $("#errLogin").textContent = msg;
+  c.classList.remove("sacude"); void c.offsetWidth; c.classList.add("sacude");
+}
 async function entrarApp() {
-  $("#login").classList.add("oculto");
-  $("#app").classList.remove("oculto");
+  yo = await api("/api/sesion");
+  if (yo.rol === "invitado") { // sin acceso hasta que un admin lo apruebe
+    $("#login").classList.remove("oculto"); $("#app").classList.add("oculto");
+    $("#loginCard").classList.add("oculto"); $("#pendiente").classList.remove("oculto");
+    $("#pendNombre").textContent = `${yo.nombre} · ${yo.email}`;
+    clearInterval(tPend);
+    tPend = setInterval(async () => { try { const s = await api("/api/sesion"); if (s.rol !== "invitado") { clearInterval(tPend); await entrarApp(); toast("¡Tu cuenta fue aprobada!", "ok"); } } catch {} }, 15000);
+    return false;
+  }
+  $("#login").classList.add("oculto"); $("#app").classList.remove("oculto");
+  $("#yoNombre").textContent = yo.nombre;
+  $("#yoRol").textContent = ROLES[yo.rol] + (yo.totp ? " · 2FA ✓" : "");
+  $("#yoAv").textContent = iniciales(yo.nombre);
+  $("#tabUsuarios").classList.toggle("oculto", RANGO[yo.rol] < RANGO.admin);
   moverIndicador();
   await cargarCarreras();
   detectarEscaner();
+  if (RANGO[yo.rol] >= RANGO.admin) contarPendientes();
+  return true;
 }
-$("#formLogin").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const f = e.target, b = $("button", f);
-  b.disabled = true; $("#errLogin").textContent = "";
-  try {
-    await api("/api/login", jsonOpt("POST", Object.fromEntries(new FormData(f))));
-    f.reset(); await entrarApp(); toast("Bienvenido al Archivo de Servicio Social", "ok");
-  } catch (err) {
-    $("#errLogin").textContent = err.message;
-    f.classList.remove("sacude"); void f.offsetWidth; f.classList.add("sacude");
-  } finally { b.disabled = false; }
+$$("#switchLogin button").forEach((b) => b.onclick = () => {
+  $$("#switchLogin button").forEach((x) => x.classList.toggle("on", x === b));
+  $("#switchLogin").classList.toggle("reg", b.dataset.modo === "registro");
+  vistaLogin(b.dataset.modo === "registro" ? "formRegistro" : "formLogin");
 });
-$("#btnSalir").onclick = async () => { await api("/api/logout").catch(() => {}); mostrarLogin(); };
+async function conBoton(form, fn) {
+  const b = $("button[type=submit]", form);
+  b.disabled = true; $("#errLogin").textContent = "";
+  try { await fn(); } catch (err) { errorLogin(err.message); } finally { b.disabled = false; }
+}
+$("#formLogin").addEventListener("submit", (e) => { e.preventDefault(); conBoton(e.target, async () => {
+  const r = await api("/api/login", jsonOpt("POST", Object.fromEntries(new FormData(e.target))));
+  if (r.requiere2fa) { token2fa = r.token; vistaLogin("form2fa"); return; }
+  e.target.reset();
+  if (await entrarApp()) toast(`Bienvenido, ${yo.nombre}`, "ok");
+}); });
+$("#formRegistro").addEventListener("submit", (e) => { e.preventDefault(); conBoton(e.target, async () => {
+  const d = Object.fromEntries(new FormData(e.target));
+  if (d.password !== d.confirmar) throw new Error("Las contraseñas no coinciden");
+  await api("/api/registro", jsonOpt("POST", d));
+  e.target.reset();
+  if (await entrarApp()) toast(`Bienvenido, ${yo.nombre}`, "ok");
+}); });
+// casillas OTP: avanzan solas, aceptan pegar el código completo
+const otps = $$("#otp input");
+otps.forEach((inp, i) => {
+  inp.addEventListener("input", () => {
+    inp.value = inp.value.replace(/\D/g, "").slice(-1);
+    inp.classList.toggle("lleno", !!inp.value);
+    if (inp.value && i < 5) otps[i + 1].focus();
+    if (otps.every((x) => x.value)) $("#form2fa").requestSubmit();
+  });
+  inp.addEventListener("keydown", (e) => { if (e.key === "Backspace" && !inp.value && i) otps[i - 1].focus(); });
+  inp.addEventListener("paste", (e) => {
+    const t = (e.clipboardData.getData("text") || "").replace(/\D/g, "").slice(0, 6);
+    if (t.length < 2) return;
+    e.preventDefault();
+    otps.forEach((x, j) => (x.value = t[j] || "", x.classList.toggle("lleno", !!x.value)));
+    if (t.length === 6) $("#form2fa").requestSubmit();
+  });
+});
+$("#form2fa").addEventListener("submit", (e) => { e.preventDefault(); conBoton(e.target, async () => {
+  try { await api("/api/login/2fa", jsonOpt("POST", { token: token2fa, codigo: otps.map((x) => x.value).join("") })); }
+  catch (err) { otps.forEach((x) => (x.value = "", x.classList.remove("lleno"))); otps[0].focus(); throw err; }
+  $("#formLogin").reset();
+  if (await entrarApp()) toast(`Bienvenido, ${yo.nombre}`, "ok");
+}); });
+$("#cancelar2fa").onclick = () => { token2fa = null; vistaLogin("formLogin"); };
+const salir = async () => { await api("/api/logout").catch(() => {}); mostrarLogin(); };
+$("#btnSalir").onclick = salir;
+$("#salirPend").onclick = salir;
 
 // ---------- tabs ----------
 function moverIndicador() {
@@ -98,6 +169,7 @@ $$(".tab").forEach((t) => t.addEventListener("click", () => {
   $$(".seccion").forEach((s) => s.classList.toggle("visible", s.id === t.dataset.tab));
   moverIndicador();
   if (t.dataset.tab === "buscar") { cargarStats(); buscar(); }
+  if (t.dataset.tab === "usuarios") cargarUsuarios();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }));
 window.addEventListener("resize", moverIndicador);
@@ -355,8 +427,116 @@ $("#btnEscanear").onclick = async () => {
 };
 setInterval(() => !$("#app").classList.contains("oculto") && detectarEscaner(), 6000);
 
+// ---------- panel de usuarios ----------
+let usuarios = [];
+async function contarPendientes() {
+  try {
+    usuarios = await api("/api/usuarios");
+    const n = usuarios.filter((u) => u.rol === "invitado" && u.activo).length, b = $("#badgePend");
+    b.textContent = n; b.classList.toggle("oculto", !n);
+  } catch {}
+}
+async function cargarUsuarios() {
+  $("#listaUsuarios").innerHTML = Array(4).fill('<div class="esqueleto" style="height:70px"></div>').join("");
+  $("#usrAyuda").textContent = yo.rol === "maestro"
+    ? "Como administrador maestro puedes asignar cualquier rol, incluido Administrador."
+    : "Puedes aprobar invitados como Capturador y Observador, desactivar cuentas o reiniciar su 2FA.";
+  try { await contarPendientes(); pintarUsuarios(); } catch (e) { toast(e.message, "error"); }
+}
+function pintarUsuarios() {
+  $$("[data-rolstat]").forEach((el) => contar($("b", el), usuarios.filter((u) => u.rol === el.dataset.rolstat).length));
+  const t = $("#uTexto").value.trim().toLowerCase(), r = $("#uRol").value;
+  $$("[data-rolstat]").forEach((el) => el.classList.toggle("sel", el.dataset.rolstat === r));
+  const lista = usuarios.filter((u) => (!r || u.rol === r) && (!t || (u.nombre + u.email).toLowerCase().includes(t)));
+  $("#listaUsuarios").innerHTML = lista.length ? lista.map((u, i) => {
+    const bloqueado = u.rol === "maestro" || u.id === yo.id || (yo.rol !== "maestro" && RANGO[u.rol] >= RANGO.admin);
+    const opciones = ["invitado", "capturador", ...(yo.rol === "maestro" ? ["admin"] : [])]
+      .map((k) => `<option value="${k}" ${k === u.rol ? "selected" : ""}>${ROLES[k]}</option>`).join("");
+    return `<div class="usr ${u.activo ? "" : "inactivo"}" data-id="${u.id}" style="animation-delay:${Math.min(i, 12) * 40}ms">
+      <div class="avatar">${esc(iniciales(u.nombre))}</div>
+      <div class="quien"><b>${esc(u.nombre)}${u.id === yo.id ? " (tú)" : ""}${u.totp_activo ? '<span class="chip chip2fa">🔐 2FA</span>' : ""}</b><small>${esc(u.email)}</small></div>
+      <div class="fechas">Alta: ${esc(u.creado || "—")}<br>Último acceso: ${esc(u.ultimo_acceso || "—")}</div>
+      <div class="rolcel">${bloqueado ? `<span class="rol-tag rol-${u.rol}">${u.rol === "maestro" ? "👑 " : ""}${ROLES[u.rol]}</span>` : `<select data-rol>${opciones}</select>`}</div>
+      <div class="acc">${bloqueado ? "" : `<button class="tog ${u.activo ? "on" : ""}" data-activo title="${u.activo ? "Desactivar" : "Activar"} cuenta"></button>
+        ${u.totp_activo ? '<button data-reset2fa title="Reiniciar 2FA (teléfono perdido)">↺</button>' : ""}
+        <button class="del" data-borrar title="Eliminar cuenta">🗑</button>`}</div></div>`;
+  }).join("") : `<div class="vacio"><p>No hay usuarios con esos filtros.</p></div>`;
+}
+async function cambiarUsuario(id, cambios, msg) {
+  try { await api("/api/usuarios/" + id, jsonOpt("PUT", cambios)); toast(msg, "ok"); }
+  catch (e) { toast(e.message, "error"); }
+  await contarPendientes(); pintarUsuarios();
+}
+$("#listaUsuarios").addEventListener("change", (e) => {
+  if (!e.target.matches("[data-rol]")) return;
+  const id = e.target.closest(".usr").dataset.id;
+  cambiarUsuario(id, { rol: e.target.value }, `Rol cambiado a ${ROLES[e.target.value]}`);
+});
+$("#listaUsuarios").addEventListener("click", async (e) => {
+  const fila = e.target.closest(".usr"); if (!fila) return;
+  const u = usuarios.find((x) => x.id === Number(fila.dataset.id));
+  if (e.target.matches("[data-activo]")) cambiarUsuario(u.id, { activo: !u.activo }, u.activo ? "Cuenta desactivada" : "Cuenta activada");
+  if (e.target.matches("[data-reset2fa]") && confirm(`¿Reiniciar la verificación en 2 pasos de ${u.nombre}? Podrá entrar solo con su contraseña y volver a configurarla.`))
+    cambiarUsuario(u.id, { reset2fa: true }, "2FA reiniciado");
+  if (e.target.matches("[data-borrar]") && confirm(`¿Eliminar la cuenta de ${u.nombre}? Los expedientes no se borran.`)) {
+    try { await api("/api/usuarios/" + u.id, { method: "DELETE" }); toast("Cuenta eliminada", "ok"); } catch (err) { toast(err.message, "error"); }
+    await contarPendientes(); pintarUsuarios();
+  }
+});
+$("#uTexto").addEventListener("input", pintarUsuarios);
+$("#uRol").addEventListener("change", pintarUsuarios);
+$$("[data-rolstat]").forEach((el) => el.onclick = () => { $("#uRol").value = $("#uRol").value === el.dataset.rolstat ? "" : el.dataset.rolstat; pintarUsuarios(); });
+setInterval(() => yo && RANGO[yo.rol] >= RANGO.admin && contarPendientes(), 60000);
+
+// ---------- mi cuenta: contraseña y 2FA ----------
+function pintarCuenta() {
+  $("#cuentaCont").innerHTML = `
+    <section><h3>${esc(yo.nombre)}</h3><p class="nota">${esc(yo.email)}<br><span class="rol-tag rol-${yo.rol}">${yo.rol === "maestro" ? "👑 " : ""}${ROLES[yo.rol]}</span></p></section>
+    <section><h3>Verificación en 2 pasos</h3>
+      <div class="estado2fa"><span class="tog ${yo.totp ? "on" : ""}" style="pointer-events:none"></span>${yo.totp ? "Activa" : "Desactivada"}</div>
+      <div id="zona2fa">${yo.totp
+        ? `<p class="nota">Para desactivarla escribe un código actual de tu app.</p>
+           <form id="fDes2fa" class="fila"><label class="campo"><input name="codigo" inputmode="numeric" maxlength="6" required placeholder=" "><span>Código de 6 dígitos</span></label><button class="btn btn-rojo">Desactivar</button></form>`
+        : `<p class="nota">Protege tu cuenta con un código de Google Authenticator, Microsoft Authenticator o similar.${RANGO[yo.rol] >= RANGO.admin ? " <b>Recomendado para administradores.</b>" : ""}</p>
+           <button class="btn btn-oro" id="act2fa">Activar 2FA</button>`}</div></section>
+    <section><h3>Cambiar contraseña</h3>
+      <form id="fPass">
+        <label class="campo"><input name="actual" type="password" required autocomplete="current-password" placeholder=" "><span>Contraseña actual</span></label>
+        <label class="campo"><input name="nueva" type="password" required minlength="8" autocomplete="new-password" placeholder=" "><span>Nueva contraseña (mín. 8)</span></label>
+        <button class="btn btn-azul">Guardar contraseña</button></form></section>`;
+  $("#fPass").onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("/api/mi-password", jsonOpt("PUT", Object.fromEntries(new FormData(e.target)))); e.target.reset(); toast("Contraseña actualizada", "ok"); }
+    catch (err) { toast(err.message, "error"); }
+  };
+  $("#fDes2fa")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try { await api("/api/2fa/desactivar", jsonOpt("POST", Object.fromEntries(new FormData(e.target)))); yo.totp = false; toast("2FA desactivado", "ok"); actualizarYo(); }
+    catch (err) { toast(err.message, "error"); }
+  });
+  $("#act2fa")?.addEventListener("click", async () => {
+    let d;
+    try { d = await api("/api/2fa/iniciar", { method: "POST" }); } catch (err) { return toast(err.message, "error"); }
+    $("#zona2fa").innerHTML = `<p class="nota"><b>1.</b> Escanea este código QR con tu app autenticadora:</p><div class="qr" id="qr"></div>
+      <p class="nota">¿No puedes escanear? Escribe esta clave en la app:</p><div class="secreto">${esc(d.secreto.match(/.{1,4}/g).join(" "))}</div>
+      <p class="nota"><b>2.</b> Escribe el código que muestra la app:</p>
+      <form id="fConf2fa" class="fila"><label class="campo"><input name="codigo" inputmode="numeric" maxlength="6" required placeholder=" " autocomplete="one-time-code"><span>Código de 6 dígitos</span></label><button class="btn btn-oro">Confirmar</button></form>`;
+    if (window.QRCode) new QRCode($("#qr"), { text: d.uri, width: 180, height: 180, colorDark: "#002e5d" });
+    else $("#qr").innerHTML = '<p class="nota">No se pudo cargar el generador de QR; usa la clave de abajo.</p>';
+    $("#fConf2fa").onsubmit = async (e) => {
+      e.preventDefault();
+      try { await api("/api/2fa/confirmar", jsonOpt("POST", Object.fromEntries(new FormData(e.target)))); yo.totp = true; toast("Verificación en 2 pasos activada 🔐", "ok"); actualizarYo(); }
+      catch (err) { toast(err.message, "error"); }
+    };
+  });
+}
+function actualizarYo() { $("#yoRol").textContent = ROLES[yo.rol] + (yo.totp ? " · 2FA ✓" : ""); pintarCuenta(); }
+$("#btnCuenta").onclick = () => { pintarCuenta(); $("#cuenta").classList.add("on"); };
+$("#cerrarCuenta").onclick = () => $("#cuenta").classList.remove("on");
+$("#cuenta").onclick = (e) => e.target.id === "cuenta" && $("#cuenta").classList.remove("on");
+
 // ---------- arranque ----------
 (async () => {
-  try { await api("/api/sesion"); await entrarApp(); } catch { mostrarLogin(); }
+  try { await entrarApp(); } catch { mostrarLogin(); }
   setTimeout(() => $("#loader").classList.add("fuera"), 450);
 })();

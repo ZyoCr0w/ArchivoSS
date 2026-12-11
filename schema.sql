@@ -9,3 +9,6 @@ CREATE TABLE IF NOT EXISTS documentos(id INTEGER PRIMARY KEY,
   original TEXT, bytes INTEGER, fecha TEXT);
 CREATE INDEX IF NOT EXISTS idx_alumnos_filtro ON alumnos(carrera_id, generacion);
 CREATE INDEX IF NOT EXISTS idx_docs_alumno ON documentos(alumno_id);
+CREATE TABLE IF NOT EXISTS usuarios(id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, nombre TEXT NOT NULL,
+  hash TEXT NOT NULL, salt TEXT NOT NULL, rol TEXT NOT NULL DEFAULT 'invitado', activo INTEGER NOT NULL DEFAULT 1,
+  creado TEXT, ultimo_acceso TEXT, totp_secret TEXT, totp_activo INTEGER NOT NULL DEFAULT 0);

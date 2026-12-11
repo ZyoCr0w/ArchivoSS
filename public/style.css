@@ -274,3 +274,77 @@ main{width:min(1240px,100%);margin:0 auto;padding:26px clamp(16px,4vw,40px) 40px
 .hoja{width:120px;height:155px;background:#fff;border-radius:6px;position:relative;overflow:hidden;box-shadow:0 20px 40px rgba(0,0,0,.4)}
 .hoja::after{content:"";position:absolute;left:0;right:0;height:6px;background:var(--oro);box-shadow:0 0 18px 6px rgba(201,162,39,.8);animation:barrido 1.4s ease-in-out infinite alternate}
 @keyframes barrido{from{top:0}to{top:calc(100% - 6px)}}
+
+/* ---------- Login: pestañas, registro, 2FA ---------- */
+.switch-login{position:relative;display:grid;grid-template-columns:1fr 1fr;background:var(--fondo);border-radius:12px;padding:4px;margin-bottom:20px}
+.switch-login button{position:relative;z-index:1;border:0;background:none;padding:10px;font:600 .88rem Montserrat,sans-serif;color:var(--gris);cursor:pointer;transition:color .3s}
+.switch-login button.on{color:var(--azul)}
+.switch-login span{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);background:#fff;border-radius:9px;box-shadow:0 3px 10px rgba(0,46,93,.15);transition:transform .45s var(--ease)}
+.switch-login.reg span{transform:translateX(100%)}
+.switch-login.oculto-sw{display:none}
+.vista-login{display:none}
+.vista-login.on{display:block;animation:aparece .5s var(--ease)}
+.vista-login .btn{width:100%;margin-top:4px}
+.vista-login .btn+.btn{margin-top:8px}
+.nota{font-size:.8rem;color:var(--gris);margin:12px 0 4px;line-height:1.45}
+.candado,.reloj{font-size:2.6rem;animation:flota 2.4s ease-in-out infinite}
+.otp{display:flex;justify-content:center;gap:8px;margin:16px 0}
+.otp input{width:46px;height:56px;text-align:center;font:700 1.5rem Montserrat,sans-serif;color:var(--azul);border:2px solid var(--borde);border-radius:12px;outline:none;transition:all .2s var(--ease)}
+.otp input:focus{border-color:var(--oro);transform:translateY(-3px);box-shadow:0 6px 14px -6px rgba(201,162,39,.7)}
+.otp input.lleno{border-color:var(--azul3);background:#f4f8fd}
+#pendiente{animation:entraCard .9s var(--ease) both}
+
+/* ---------- Usuario en header ---------- */
+.usuario-chip{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:#fff;border-radius:40px;padding:4px 14px 4px 4px;cursor:pointer;text-align:left;transition:all .3s var(--ease)}
+.usuario-chip:hover{background:rgba(255,255,255,.2);transform:translateY(-2px)}
+.usuario-chip b{display:block;font-size:.82rem;max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.usuario-chip small{font-size:.7rem;color:var(--oro2)}
+.mini-av{width:36px!important;height:36px!important;font-size:.8rem;background:var(--oro)!important;color:var(--azul)!important}
+.badge{font-style:normal;margin-left:4px;background:#e5484d;color:#fff;border-radius:99px;font-size:.7rem;padding:1px 7px;animation:latido 1.4s infinite}
+
+/* ---------- Panel de usuarios ---------- */
+.roles .stat{cursor:pointer}
+.roles .stat.sel{outline:3px solid var(--oro);outline-offset:2px}
+.usuarios-lista{display:grid;gap:10px;margin-top:16px}
+.usr{display:grid;grid-template-columns:auto 1.6fr 1.2fr auto auto;gap:14px;align-items:center;background:#fff;border-radius:14px;padding:14px 18px;box-shadow:0 4px 14px -6px rgba(0,46,93,.18);animation:aparece .5s var(--ease) both;transition:transform .3s var(--ease),box-shadow .3s}
+.usr:hover{transform:translateX(4px);box-shadow:var(--sombra)}
+.usr.inactivo{opacity:.55}
+.usr .avatar{width:42px;height:42px;font-size:.85rem}
+.usr .quien b{display:block;font-size:.92rem}
+.usr .quien small{color:var(--gris);font-size:.78rem;word-break:break-all}
+.usr .fechas{font-size:.74rem;color:var(--gris)}
+.usr select{font:inherit;font-size:.85rem;padding:8px 10px;border-radius:10px;border:1.5px solid var(--borde);background:#fff;cursor:pointer}
+.usr .acc{display:flex;gap:6px;align-items:center}
+.usr .acc button{border:0;width:34px;height:34px;border-radius:9px;cursor:pointer;background:var(--fondo);transition:all .25s}
+.usr .acc button:hover{background:var(--azul);color:#fff}
+.usr .acc button.del:hover{background:#b3261e}
+.rol-tag{display:inline-flex;align-items:center;gap:6px;font-size:.78rem;font-weight:700;padding:6px 12px;border-radius:99px}
+.rol-maestro{background:linear-gradient(135deg,var(--oro2),var(--oro));color:var(--azul)}
+.rol-admin{background:var(--azul);color:#fff}
+.rol-capturador{background:#e3f0fb;color:var(--azul3)}
+.rol-invitado{background:#fff4e0;color:#9a5b00}
+.tog{position:relative;width:44px;height:24px;border-radius:99px;background:#cfd6e0;border:0;cursor:pointer;transition:background .3s;flex:none}
+.tog::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:transform .35s var(--ease)}
+.tog.on{background:#26b35a}
+.tog.on::after{transform:translateX(20px)}
+.tog:disabled{cursor:not-allowed;opacity:.5}
+.chip2fa{font-size:.7rem;margin-left:6px}
+
+/* ---------- Mi cuenta ---------- */
+.cuenta-caja{height:auto;max-height:90vh;width:min(520px,100%)}
+.cuenta-cuerpo{padding:22px 24px;overflow:auto}
+.cuenta-cuerpo h3{color:var(--azul);font-size:1rem;margin:4px 0 12px}
+.cuenta-cuerpo section{padding-bottom:18px;margin-bottom:18px;border-bottom:1px solid var(--borde)}
+.cuenta-cuerpo section:last-child{border:0;margin:0}
+.qr{display:grid;place-items:center;padding:14px;background:#fff;border:1px solid var(--borde);border-radius:14px;width:max-content;margin:10px auto;animation:aparece .5s var(--ease)}
+.secreto{font-family:Consolas,monospace;font-size:.85rem;background:var(--fondo);padding:8px 12px;border-radius:8px;word-break:break-all;text-align:center;letter-spacing:1px}
+.estado2fa{display:flex;align-items:center;gap:10px;font-weight:600;margin-bottom:10px}
+
+@media (max-width:900px){
+  .usr{grid-template-columns:auto 1fr auto;grid-template-areas:"av q acc" "r r r"}
+  .usr .avatar{grid-area:av}.usr .quien{grid-area:q}.usr .acc{grid-area:acc}.usr .rolcel{grid-area:r}.usr .fechas{display:none}
+  .usuario-chip span:last-child{display:none}.usuario-chip{padding:4px}
+}
+.usr .acc .tog{width:44px;height:24px;border-radius:99px;background:#cfd6e0}
+.usr .acc .tog.on{background:#26b35a}
+.usr .acc .tog:hover{background:#b8c2cf}.usr .acc .tog.on:hover{background:#1f9a4c}

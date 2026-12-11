@@ -29,13 +29,27 @@ organizados por **carrera → generación → alumno**.
 4. En el proyecto → **Settings → Bindings**:
    - D1 database: variable `DB` → `archivoss`
    - R2 bucket: variable `ARCHIVOS` → `archivoss`
-5. **Settings → Variables and Secrets** (tipo *Secret*):
-   - `ADMIN_USER` (ej. `admin`)
-   - `ADMIN_PASSWORD` (contraseña de acceso)
-   - `SESSION_SECRET` (cadena larga aleatoria)
+5. **Settings → Variables and Secrets**: agrega `SESSION_SECRET` (tipo *Secret*, cadena larga aleatoria).
 6. **Deployments → Retry deployment** para que tome bindings y secretos.
+7. **Crea de inmediato la cuenta maestra:** entra a la página → *Crear cuenta* con `bd.rios23@info.uas.edu.mx`.
+   Ese correo recibe automáticamente el rol de Administrador maestro.
 
 Queda en `https://archivoss.pages.dev`. Cada `git push` a `main` vuelve a desplegar solo.
+
+## Usuarios y roles
+
+| Rol | Puede |
+|---|---|
+| **Invitado** | Nada: cualquiera que se registra queda en espera hasta que lo aprueben |
+| **Capturador y Observador** | Capturar, escanear, subir, editar y consultar expedientes |
+| **Administrador** | Todo lo anterior + panel de usuarios: aprobar invitados, desactivar/eliminar cuentas, reiniciar 2FA |
+| **Administrador maestro** | Todo, incluido nombrar o quitar administradores. Solo `bd.rios23@info.uas.edu.mx`; no se puede modificar |
+
+Contraseñas con PBKDF2-SHA256 (100 000 iteraciones). Los cambios de rol aplican al instante.
+
+**Verificación en 2 pasos (TOTP):** cada usuario la activa en *Mi cuenta* escaneando un QR con
+Google Authenticator, Microsoft Authenticator, Authy, etc. Si alguien pierde su teléfono, un administrador
+la reinicia desde el panel de usuarios (botón ↺).
 
 ## Escáner (local)
 

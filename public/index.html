@@ -17,16 +17,48 @@
 <!-- Login -->
 <section id="login" class="oculto">
   <div class="fondo-anim"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-  <form id="formLogin" class="login-card">
+  <div class="login-card" id="loginCard">
     <div class="login-logos"><img src="img/uas.png" alt="UAS"><img src="img/fic.png" alt="FIC"><img src="img/ss.png" alt="Servicio Social"></div>
     <h1>Archivo de Servicio Social</h1>
     <p class="sub">Universidad Autónoma de Sinaloa · Facultad de Informática Culiacán</p>
-    <label class="campo"><input name="usuario" required autocomplete="username" placeholder=" "><span>Usuario</span></label>
-    <label class="campo"><input name="password" type="password" required autocomplete="current-password" placeholder=" "><span>Contraseña</span></label>
-    <button class="btn btn-oro grande" type="submit">Entrar</button>
+
+    <div class="switch-login" id="switchLogin"><button class="on" data-modo="entrar">Iniciar sesión</button><button data-modo="registro">Crear cuenta</button><span></span></div>
+
+    <form id="formLogin" class="vista-login on">
+      <label class="campo"><input name="email" type="email" required autocomplete="username" placeholder=" "><span>Correo</span></label>
+      <label class="campo"><input name="password" type="password" required autocomplete="current-password" placeholder=" "><span>Contraseña</span></label>
+      <button class="btn btn-oro grande" type="submit">Entrar</button>
+    </form>
+
+    <form id="formRegistro" class="vista-login">
+      <label class="campo"><input name="nombre" required minlength="3" autocomplete="name" placeholder=" "><span>Nombre completo</span></label>
+      <label class="campo"><input name="email" type="email" required autocomplete="email" placeholder=" "><span>Correo institucional</span></label>
+      <label class="campo"><input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder=" "><span>Contraseña (mín. 8)</span></label>
+      <label class="campo"><input name="confirmar" type="password" required minlength="8" autocomplete="new-password" placeholder=" "><span>Confirmar contraseña</span></label>
+      <button class="btn btn-oro grande" type="submit">Crear cuenta</button>
+      <p class="nota">Las cuentas nuevas quedan como <b>Invitado</b> hasta que un administrador les asigne acceso.</p>
+    </form>
+
+    <form id="form2fa" class="vista-login">
+      <div class="candado">🔐</div>
+      <p class="nota">Abre tu app autenticadora y escribe el código de 6 dígitos de <b>ArchivoSS UAS</b>.</p>
+      <div class="otp" id="otp"><input inputmode="numeric" maxlength="1" autocomplete="one-time-code"><input inputmode="numeric" maxlength="1" autocomplete="one-time-code"><input inputmode="numeric" maxlength="1" autocomplete="one-time-code"><input inputmode="numeric" maxlength="1" autocomplete="one-time-code"><input inputmode="numeric" maxlength="1" autocomplete="one-time-code"><input inputmode="numeric" maxlength="1" autocomplete="one-time-code"></div>
+      <button class="btn btn-oro grande" type="submit">Verificar</button>
+      <button class="btn btn-ghost-osc" type="button" id="cancelar2fa">Volver</button>
+    </form>
+
     <p class="error-login" id="errLogin"></p>
     <div class="login-pie">Desarrollado en <img src="img/lidatfic.png" alt="LIDATFIC"></div>
-  </form>
+  </div>
+
+  <div class="login-card oculto" id="pendiente">
+    <div class="login-logos"><img src="img/ss.png" alt=""></div>
+    <div class="reloj">⏳</div>
+    <h1>Cuenta en revisión</h1>
+    <p class="sub" id="pendNombre"></p>
+    <p class="nota">Tu cuenta está registrada como <b>Invitado</b>. Un administrador debe asignarte acceso para capturar y consultar expedientes. Esta pantalla se actualiza sola.</p>
+    <button class="btn btn-ghost-osc" id="salirPend">Cerrar sesión</button>
+  </div>
 </section>
 
 <!-- App -->
@@ -42,6 +74,7 @@
     <div class="top-der">
       <img src="img/fic.png" alt="FIC" title="Facultad de Informática Culiacán">
       <img src="img/ss.png" alt="SS" title="Dirección General de Servicio Social">
+      <button class="usuario-chip" id="btnCuenta" title="Mi cuenta"><span class="avatar mini-av" id="yoAv"></span><span><b id="yoNombre"></b><small id="yoRol"></small></span></button>
       <button class="btn btn-ghost" id="btnSalir" title="Cerrar sesión">Salir ⎋</button>
     </div>
   </header>
@@ -49,6 +82,7 @@
   <nav class="tabs">
     <button class="tab activo" data-tab="capturar"><span class="ico">＋</span>Capturar</button>
     <button class="tab" data-tab="buscar"><span class="ico">⌕</span>Buscar y consultar</button>
+    <button class="tab oculto" data-tab="usuarios" id="tabUsuarios"><span class="ico">👥</span>Usuarios<em class="badge oculto" id="badgePend"></em></button>
     <span class="indicador"></span>
   </nav>
 
@@ -124,6 +158,24 @@
       <div class="resumen" id="resumen"></div>
       <div id="resultados" class="resultados tarjetas"></div>
     </section>
+    <!-- USUARIOS -->
+    <section id="usuarios" class="seccion">
+      <div class="encabezado">
+        <h2>Panel de usuarios</h2>
+        <p id="usrAyuda">Asigna roles y controla el acceso al archivo.</p>
+      </div>
+      <div class="stats roles">
+        <div class="stat aparecer" data-rolstat="invitado"><b>0</b><span>Invitados</span></div>
+        <div class="stat aparecer d1" data-rolstat="capturador"><b>0</b><span>Capturador y Observador</span></div>
+        <div class="stat aparecer d2" data-rolstat="admin"><b>0</b><span>Administradores</span></div>
+        <div class="stat aparecer d3" data-rolstat="maestro"><b>0</b><span>Admin. maestro</span></div>
+      </div>
+      <div class="filtros card">
+        <div class="buscador"><span>⌕</span><input id="uTexto" placeholder="Buscar por nombre o correo…"></div>
+        <select id="uRol"><option value="">Todos los roles</option><option value="invitado">Invitado</option><option value="capturador">Capturador y Observador</option><option value="admin">Administrador</option><option value="maestro">Administrador maestro</option></select>
+      </div>
+      <div id="listaUsuarios" class="usuarios-lista"></div>
+    </section>
   </main>
 
   <footer class="pie">
@@ -148,7 +200,16 @@
   </div>
 </div>
 
+<!-- Mi cuenta -->
+<div id="cuenta" class="visor">
+  <div class="visor-caja cuenta-caja">
+    <div class="visor-top"><span>Mi cuenta</span><button class="btn btn-ghost chico" id="cerrarCuenta">Cerrar ✕</button></div>
+    <div class="cuenta-cuerpo" id="cuentaCont"></div>
+  </div>
+</div>
+
 <div id="toasts"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
 <script src="app.js"></script>
 </body>
 </html>

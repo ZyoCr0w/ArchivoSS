@@ -1,6 +1,7 @@
 // API de ArchivoSS en Cloudflare Pages Functions.
 // Bindings requeridos: DB (D1 "archivoss") y ARCHIVOS (R2 "archivoss").
-// Variables/secretos: ADMIN_USER, ADMIN_PASSWORD, SESSION_SECRET.
+// Secreto requerido: SESSION_SECRET.
+// Roles: invitado (pendiente, sin acceso) < capturador (captura y consulta) < admin (+ usuarios) < maestro (todo).
 
 const TIPOS_OK = new Set(["pdf", "jpg", "jpeg", "png", "webp", "tif", "tiff", "doc", "docx"]);
 const MIME = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp",
@@ -10,6 +11,8 @@ const MAX_UPLOAD = 25 * 1024 * 1024;
 const CARRERAS = ["Lic. en Informática", "Ing. en Sistemas de Información", "Lic. en Ingeniería en Software",
   "Lic. en Ciencia de Datos", "Lic. en Derecho", "Lic. en Contaduría Pública", "Lic. en Psicología", "Lic. en Enfermería"];
 
+const MAESTRO_EMAIL = "bd.rios23@info.uas.edu.mx";
+const RANGO = { invitado: 0, capturador: 1, admin: 2, maestro: 3 };
 class HttpError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
 const json = (data, code = 200, headers = {}) =>
   new Response(JSON.stringify(data), { status: code, headers: { "Content-Type": "application/json; charset=utf-8", ...headers } });
@@ -28,6 +31,9 @@ async function asegurarEsquema(db) {
     db.prepare(`CREATE TABLE IF NOT EXISTS documentos(id INTEGER PRIMARY KEY,
       alumno_id INTEGER NOT NULL REFERENCES alumnos(id) ON DELETE CASCADE, tipo TEXT NOT NULL, ruta TEXT NOT NULL,
       original TEXT, bytes INTEGER, fecha TEXT)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS usuarios(id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, nombre TEXT NOT NULL,
+      hash TEXT NOT NULL, salt TEXT NOT NULL, rol TEXT NOT NULL DEFAULT 'invitado', activo INTEGER NOT NULL DEFAULT 1,
+      creado TEXT, ultimo_acceso TEXT, totp_secret TEXT, totp_activo INTEGER NOT NULL DEFAULT 0)`),
     db.prepare("CREATE INDEX IF NOT EXISTS idx_alumnos_filtro ON alumnos(carrera_id, generacion)"),
     db.prepare("CREATE INDEX IF NOT EXISTS idx_docs_alumno ON documentos(alumno_id)"),
   ]);
@@ -49,12 +55,56 @@ async function igual(a, b) { // comparación en tiempo constante vía hash
   let d = 0; for (let i = 0; i < ua.length; i++) d |= ua[i] ^ ub[i];
   return d === 0;
 }
-async function sesionValida(request, env) {
-  const m = /(?:^|;\s*)ss_sesion=([^;]+)/.exec(request.headers.get("Cookie") || "");
-  if (!m) return false;
-  const [exp, firma] = m[1].split(".");
-  return Number(exp) > Date.now() && (await igual(firma, await hmac(env.SESSION_SECRET, exp)));
+const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+async function hashPassword(password, saltB64) {
+  const salt = saltB64 ? Uint8Array.from(atob(saltB64), (c) => c.charCodeAt(0)) : crypto.getRandomValues(new Uint8Array(16));
+  const k = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 100000 }, k, 256);
+  return { hash: b64(bits), salt: b64(salt) };
 }
+async function cookieSesion(env, uid) {
+  const v = `${uid}:${Date.now() + 12 * 3600e3}`;
+  return `ss_sesion=${v}.${await hmac(env.SESSION_SECRET, v)}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=43200`;
+}
+// Devuelve el usuario de la sesión (leído de D1 en cada petición para que un cambio de rol aplique al instante)
+async function usuarioSesion(request, env) {
+  const m = /(?:^|;\s*)ss_sesion=([^;]+)/.exec(request.headers.get("Cookie") || "");
+  if (!m) return null;
+  const [v, firma] = m[1].split(".");
+  const [uid, exp] = (v || "").split(":");
+  if (!(Number(exp) > Date.now()) || !(await igual(firma, await hmac(env.SESSION_SECRET, v)))) return null;
+  const u = await env.DB.prepare("SELECT id,email,nombre,rol,activo,totp_activo FROM usuarios WHERE id=?").bind(Number(uid)).first();
+  return u && u.activo ? u : null;
+}
+// ---------- TOTP (RFC 6238) para verificación en 2 pasos ----------
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+function base32(bytes) {
+  let bits = "", out = "";
+  for (const b of bytes) bits += b.toString(2).padStart(8, "0");
+  for (let i = 0; i + 5 <= bits.length; i += 5) out += B32[parseInt(bits.slice(i, i + 5), 2)];
+  return out;
+}
+function deBase32(str) {
+  let bits = "";
+  for (const c of str.replace(/=+$/, "").toUpperCase()) { const v = B32.indexOf(c); if (v < 0) continue; bits += v.toString(2).padStart(5, "0"); }
+  return Uint8Array.from(bits.match(/.{8}/g) || [], (b) => parseInt(b, 2));
+}
+async function totp(secreto, paso) {
+  const k = await crypto.subtle.importKey("raw", deBase32(secreto), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
+  const msg = new ArrayBuffer(8);
+  new DataView(msg).setUint32(4, paso);
+  const h = new Uint8Array(await crypto.subtle.sign("HMAC", k, msg)), o = h[19] & 15;
+  return String((((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1e6).padStart(6, "0");
+}
+async function codigoValido(secreto, codigo) {
+  const c = String(codigo || "").replace(/\s/g, "");
+  if (!/^\d{6}$/.test(c) || !secreto) return false;
+  const paso = Math.floor(Date.now() / 30000);
+  for (const d of [-1, 0, 1]) if (await igual(await totp(secreto, paso + d), c)) return true; // tolera ±30 s de desfase
+  return false;
+}
+
+const exigir = (u, rol) => { if (RANGO[u.rol] < RANGO[rol]) throw new HttpError(403, "No tienes permiso para esta acción"); };
 
 function validarAlumno(b) {
   const d = { nombre: String(b.nombre || "").trim(), cuenta: String(b.cuenta || "").trim() || null,
@@ -82,20 +132,109 @@ async function borrarPrefijo(bucket, prefijo) {
 async function manejar(request, env) {
   const url = new URL(request.url), p = url.pathname, m = request.method, db = env.DB;
   if (!db || !env.ARCHIVOS) throw new HttpError(500, "Faltan los bindings DB (D1) y ARCHIVOS (R2) en Cloudflare Pages");
-  if (!env.ADMIN_PASSWORD || !env.SESSION_SECRET) throw new HttpError(500, "Faltan las variables ADMIN_PASSWORD y SESSION_SECRET");
+  if (!env.SESSION_SECRET) throw new HttpError(500, "Falta el secreto SESSION_SECRET en Cloudflare Pages");
   await asegurarEsquema(db);
 
+  if (p === "/api/registro" && m === "POST") {
+    const b = await leerJSON(request);
+    const email = String(b.email || "").trim().toLowerCase(), nombre = String(b.nombre || "").trim(), pass = String(b.password || "");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, "Correo inválido");
+    if (nombre.length < 3) throw new HttpError(400, "Escribe tu nombre completo");
+    if (pass.length < 8) throw new HttpError(400, "La contraseña debe tener al menos 8 caracteres");
+    const { hash, salt } = await hashPassword(pass);
+    const rol = email === MAESTRO_EMAIL ? "maestro" : "invitado";
+    try {
+      const r = await db.prepare("INSERT INTO usuarios(email,nombre,hash,salt,rol,creado,ultimo_acceso) VALUES(?,?,?,?,?,?,?)")
+        .bind(email, nombre, hash, salt, rol, ahora(), ahora()).run();
+      return json({ ok: true, rol }, 201, { "Set-Cookie": await cookieSesion(env, r.meta.last_row_id) });
+    } catch { throw new HttpError(409, "Ya existe una cuenta con ese correo"); }
+  }
   if (p === "/api/login" && m === "POST") {
     const b = await leerJSON(request);
-    const ok = (await igual(b.usuario, env.ADMIN_USER || "admin")) & (await igual(b.password, env.ADMIN_PASSWORD));
-    if (!ok) { await new Promise((r) => setTimeout(r, 600)); throw new HttpError(401, "Usuario o contraseña incorrectos"); }
-    const exp = String(Date.now() + 12 * 3600e3);
-    return json({ ok: true }, 200, { "Set-Cookie": `ss_sesion=${exp}.${await hmac(env.SESSION_SECRET, exp)}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=43200` });
+    const u = await db.prepare("SELECT * FROM usuarios WHERE email=?").bind(String(b.email || "").trim().toLowerCase()).first();
+    const h = await hashPassword(String(b.password || ""), u?.salt || b64(new Uint8Array(16)));
+    if (!u || !(await igual(h.hash, u.hash))) { await new Promise((r) => setTimeout(r, 500)); throw new HttpError(401, "Correo o contraseña incorrectos"); }
+    if (!u.activo) throw new HttpError(403, "Tu cuenta está desactivada. Contacta a un administrador");
+    if (u.totp_activo) { // paso 2: token temporal de 5 min, sin sesión todavía
+      const v = `2fa:${u.id}:${Date.now() + 5 * 60e3}`;
+      return json({ requiere2fa: true, token: `${v}.${await hmac(env.SESSION_SECRET, v)}` });
+    }
+    await db.prepare("UPDATE usuarios SET ultimo_acceso=? WHERE id=?").bind(ahora(), u.id).run();
+    return json({ ok: true }, 200, { "Set-Cookie": await cookieSesion(env, u.id) });
+  }
+  if (p === "/api/login/2fa" && m === "POST") {
+    const b = await leerJSON(request), [v, firma] = String(b.token || "").split(".");
+    const [pre, uid, exp] = (v || "").split(":");
+    if (pre !== "2fa" || !(Number(exp) > Date.now()) || !(await igual(firma, await hmac(env.SESSION_SECRET, v))))
+      throw new HttpError(401, "El tiempo para verificar expiró, inicia sesión de nuevo");
+    const u = await db.prepare("SELECT * FROM usuarios WHERE id=?").bind(Number(uid)).first();
+    if (!u || !u.activo) throw new HttpError(401, "Cuenta no disponible");
+    if (!(await codigoValido(u.totp_secret, b.codigo))) { await new Promise((r) => setTimeout(r, 700)); throw new HttpError(401, "Código incorrecto"); }
+    await db.prepare("UPDATE usuarios SET ultimo_acceso=? WHERE id=?").bind(ahora(), u.id).run();
+    return json({ ok: true }, 200, { "Set-Cookie": await cookieSesion(env, u.id) });
   }
   if (p === "/api/logout") return json({ ok: true }, 200, { "Set-Cookie": "ss_sesion=; Path=/; Max-Age=0; Secure; HttpOnly" });
-  if (!(await sesionValida(request, env))) throw new HttpError(401, "Sesión expirada, vuelve a iniciar sesión");
-  if (p === "/api/sesion") return json({ ok: true });
+  const yo = await usuarioSesion(request, env);
+  if (!yo) throw new HttpError(401, "Sesión expirada, vuelve a iniciar sesión");
+  if (p === "/api/sesion") return json({ id: yo.id, email: yo.email, nombre: yo.nombre, rol: yo.rol, totp: !!yo.totp_activo });
+  if (p === "/api/2fa/iniciar" && m === "POST") {
+    if (yo.totp_activo) throw new HttpError(409, "La verificación en 2 pasos ya está activa");
+    const secreto = base32(crypto.getRandomValues(new Uint8Array(20)));
+    await db.prepare("UPDATE usuarios SET totp_secret=? WHERE id=?").bind(secreto, yo.id).run();
+    const uri = `otpauth://totp/${encodeURIComponent("ArchivoSS UAS:" + yo.email)}?secret=${secreto}&issuer=${encodeURIComponent("ArchivoSS UAS")}&digits=6&period=30`;
+    return json({ secreto, uri });
+  }
+  if (p === "/api/2fa/confirmar" && m === "POST") {
+    const u = await db.prepare("SELECT totp_secret FROM usuarios WHERE id=?").bind(yo.id).first();
+    if (!(await codigoValido(u.totp_secret, (await leerJSON(request)).codigo))) throw new HttpError(400, "Código incorrecto, revisa la hora de tu teléfono");
+    await db.prepare("UPDATE usuarios SET totp_activo=1 WHERE id=?").bind(yo.id).run();
+    return json({ ok: true });
+  }
+  if (p === "/api/2fa/desactivar" && m === "POST") {
+    const u = await db.prepare("SELECT totp_secret FROM usuarios WHERE id=?").bind(yo.id).first();
+    if (!(await codigoValido(u.totp_secret, (await leerJSON(request)).codigo))) throw new HttpError(400, "Código incorrecto");
+    await db.prepare("UPDATE usuarios SET totp_activo=0, totp_secret=NULL WHERE id=?").bind(yo.id).run();
+    return json({ ok: true });
+  }
+  if (p === "/api/mi-password" && m === "PUT") {
+    const b = await leerJSON(request), u = await db.prepare("SELECT * FROM usuarios WHERE id=?").bind(yo.id).first();
+    if (!(await igual((await hashPassword(String(b.actual || ""), u.salt)).hash, u.hash))) throw new HttpError(400, "La contraseña actual no es correcta");
+    if (String(b.nueva || "").length < 8) throw new HttpError(400, "La nueva contraseña debe tener al menos 8 caracteres");
+    const { hash, salt } = await hashPassword(String(b.nueva));
+    await db.prepare("UPDATE usuarios SET hash=?, salt=? WHERE id=?").bind(hash, salt, yo.id).run();
+    return json({ ok: true });
+  }
 
+  // ---------- panel de usuarios (admin y maestro) ----------
+  if (p === "/api/usuarios" && m === "GET") {
+    exigir(yo, "admin");
+    return json((await db.prepare("SELECT id,email,nombre,rol,activo,creado,ultimo_acceso,totp_activo FROM usuarios ORDER BY CASE rol WHEN 'maestro' THEN 0 WHEN 'admin' THEN 1 WHEN 'capturador' THEN 2 ELSE 3 END, nombre").all()).results);
+  }
+  let ru;
+  if ((ru = /^\/api\/usuarios\/(\d+)$/.exec(p))) {
+    exigir(yo, "admin");
+    const u = await db.prepare("SELECT id,email,rol,activo FROM usuarios WHERE id=?").bind(Number(ru[1])).first();
+    if (!u) throw new HttpError(404, "Usuario no encontrado");
+    if (u.rol === "maestro" || u.email === MAESTRO_EMAIL) throw new HttpError(403, "La cuenta de administrador maestro no se puede modificar");
+    if (u.id === yo.id) throw new HttpError(403, "No puedes cambiar tu propia cuenta desde el panel");
+    // un admin solo gestiona invitados y capturadores; el maestro gestiona también administradores
+    if (yo.rol !== "maestro" && RANGO[u.rol] >= RANGO.admin) throw new HttpError(403, "Solo el administrador maestro puede modificar administradores");
+    if (m === "PUT") {
+      const b = await leerJSON(request);
+      const rol = b.rol ?? u.rol, activo = b.activo === undefined ? u.activo : (b.activo ? 1 : 0);
+      if (!["invitado", "capturador", "admin"].includes(rol)) throw new HttpError(400, "Rol inválido");
+      if (rol === "admin" && yo.rol !== "maestro") throw new HttpError(403, "Solo el administrador maestro puede nombrar administradores");
+      await db.prepare("UPDATE usuarios SET rol=?, activo=? WHERE id=?").bind(rol, activo, u.id).run();
+      if (b.reset2fa) await db.prepare("UPDATE usuarios SET totp_activo=0, totp_secret=NULL WHERE id=?").bind(u.id).run(); // teléfono perdido
+      return json({ ok: true });
+    }
+    if (m === "DELETE") {
+      await db.prepare("DELETE FROM usuarios WHERE id=?").bind(u.id).run();
+      return json({ ok: true });
+    }
+  }
+
+  exigir(yo, "capturador"); // todo lo demás (expedientes) requiere al menos Capturador y Observador
   if (p === "/api/stats") {
     const n = async (s) => (await db.prepare(s).first()).n;
     const [alumnos, documentos, liberados, carreras] = await Promise.all([
