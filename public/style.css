@@ -348,3 +348,7 @@ main{width:min(1240px,100%);margin:0 auto;padding:26px clamp(16px,4vw,40px) 40px
 .usr .acc .tog{width:44px;height:24px;border-radius:99px;background:#cfd6e0}
 .usr .acc .tog.on{background:#26b35a}
 .usr .acc .tog:hover{background:#b8c2cf}.usr .acc .tog.on:hover{background:#1f9a4c}
+/* LIDATFIC es horizontal: va en recuadro blanco redondeado, no en círculo */
+.top-der img.logo-lidatfic{height:44px;width:auto;border-radius:10px;padding:3px 8px}
+.login-logos img.logo-lidatfic{height:52px;width:auto;animation-delay:1.8s}
+@media (max-width:420px){.login-logos{gap:10px}.login-logos img{height:48px}.login-logos img:first-child{height:62px}.login-logos img.logo-lidatfic{height:40px}}

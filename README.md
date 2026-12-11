@@ -1,4 +1,4 @@
-# ArchivoSS · Archivo de constancias de Servicio Social
+# ArchivoSS · Archivo de Servicio Social
 
 Universidad Autónoma de Sinaloa · Facultad de Informática Culiacán
 Desarrollado en **LIDATFIC** (Laboratorio de Innovación, Desarrollo Académico y Tecnológico de la FIC).
